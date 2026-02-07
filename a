@@ -1,0 +1,219 @@
+// Display stars based on the current target number
+const StarsDisplay = props => (
+  <>
+    {utils.range(1, props.count).map(starId => (
+      <div key={starId} className="star" />
+    ))}
+  </>
+);
+
+// Button for each playable number (1–9)
+const PlayNumber = props => (
+  <button
+    className="number"
+    // Background color depends on the number's current status
+    style={{ backgroundColor: colors[props.status] }}
+    // Pass number and status back to the parent when clicked
+    onClick={() => props.onClick(props.number, props.status)}
+  >
+    {props.number}
+  </button>
+);
+
+// Displayed when the game is won or lost
+const PlayAgain = props => (
+  <div className="game-done">
+    <div
+      className="message"
+      // Red text if lost, green if won
+      style={{ color: props.gameStatus === 'lost' ? 'red' : 'green' }}
+    >
+      {props.gameStatus === 'lost' ? 'Game Over' : 'Nice'}
+    </div>
+    {/* Restart the game */}
+    <button onClick={props.onClick}>Play Again</button>
+  </div>
+);
+
+const Game = (props) => {
+  // Random number of stars (1–9)
+  const [stars, setStars] = useState(utils.random(1, 9));
+
+  // Numbers still available to play
+  const [availableNums, setAvailableNums] = useState(utils.range(1, 9));
+
+  // Numbers currently selected by the player
+  const [candidateNums, setCandidateNums] = useState([]);
+
+  // Countdown timer (starts at 10 seconds)
+  const [secondsLeft, setSecondsLeft] = useState(10);
+
+  // Timer effect: decreases time every second while the game is active
+  useEffect(() => {
+    if (secondsLeft > 0 && availableNums.length > 0) {
+      const timerId = setTimeout(() => {
+        setSecondsLeft(secondsLeft - 1);
+      }, 1000);
+
+      // Cleanup timeout on re-render
+      return () => clearTimeout(timerId);
+    }
+  });
+
+  // Check if the selected numbers exceed the star count
+  const candidatesAreWrong = utils.sum(candidateNums) > stars;
+
+  // Determine the current game status
+  const gameStatus =
+    availableNums.length === 0
+      ? 'won'
+      : secondsLeft === 0
+      ? 'lost'
+      : 'active';
+
+  // Determine the status of each number button
+  const numberStatus = number => {
+    if (!availableNums.includes(number)) {
+      return 'used'; // already matched correctly
+    }
+    if (candidateNums.includes(number)) {
+      return candidatesAreWrong ? 'wrong' : 'candidate';
+    }
+    return 'available';
+  };
+
+  // Handle number button clicks
+  const onNumberClick = (number, currentStatus) => {
+    // Ignore clicks if the game is over or number is already used
+    if (gameStatus !== 'active' || currentStatus === 'used') {
+      return;
+    }
+
+    // Add or remove number from candidate numbers
+    const newCandidateNums =
+      currentStatus === 'available'
+        ? candidateNums.concat(number)
+        : candidateNums.filter(cn => cn !== number);
+
+    // If the selected numbers don't match the stars, just update candidates
+    if (utils.sum(newCandidateNums) !== stars) {
+      setCandidateNums(newCandidateNums);
+    } else {
+      // Correct match:
+      // 1. Remove used numbers from available numbers
+      const newAvailableNums = availableNums.filter(
+        n => !newCandidateNums.includes(n)
+      );
+
+      // 2. Generate a new star count from remaining numbers
+      setStars(utils.randomSumIn(newAvailableNums, 9));
+
+      // 3. Update available numbers
+      setAvailableNums(newAvailableNums);
+
+      // 4. Reset candidate numbers
+      setCandidateNums([]);
+
+      // ⭐ NEW FEATURE:
+      // Add a 2-second bonus when the player makes a correct match
+      // Functional update ensures we use the latest timer value
+      setSecondsLeft(prevSeconds => prevSeconds + 2);
+      
+        const onNumberClick = (number, currentStatus) => {
+    // Ignore clicks if the game is over or number is already used
+    if (gameStatus !== 'active' || currentStatus === 'used') {
+      return;
+    }
+    }
+  };
+
+  return (
+    <div className="game">
+      <div className="help">
+        Pick 1 or more numbers that sum to the number of stars
+      </div>
+
+      <div className="body">
+        <div className="left">
+          {/* Show stars during the game, or the end screen if finished */}
+          {gameStatus !== 'active' ? (
+            <PlayAgain
+              onClick={props.startNewGame}
+              gameStatus={gameStatus}
+            />
+          ) : (
+            <StarsDisplay count={stars} />
+          )}
+        </div>
+
+        <div className="right">
+          {/* Render number buttons 1–9 */}
+          {utils.range(1, 9).map(number => (
+            <PlayNumber
+              key={number}
+              status={numberStatus(number)}
+              number={number}
+              onClick={onNumberClick}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Display remaining time */}
+      <div className="timer">Time Remaining: {secondsLeft}</div>
+    </div>
+  );
+};
+
+// Top-level component used to reset the game using a key
+const StarMatch = () => {
+  const [gameId, setGameId] = useState(1);
+
+  // Changing the key forces Game to remount and reset state
+  return <Game key={gameId} startNewGame={() => setGameId(gameId + 1)} />;
+};
+
+// Color mapping for number statuses
+const colors = {
+  available: 'lightgray',
+  used: 'lightgreen',
+  wrong: 'lightcoral',
+  candidate: 'deepskyblue',
+};
+
+// Utility functions used throughout the game
+const utils = {
+  // Sum all numbers in an array
+  sum: arr => arr.reduce((acc, curr) => acc + curr, 0),
+
+  // Create an array of numbers between min and max (inclusive)
+  range: (min, max) =>
+    Array.from({ length: max - min + 1 }, (_, i) => min + i),
+
+  // Generate a random number between min and max (inclusive)
+  random: (min, max) =>
+    min + Math.floor(Math.random() * (max - min + 1)),
+
+  // Generate a random possible sum from available numbers
+  randomSumIn: (arr, max) => {
+    const sets = [[]];
+    const sums = [];
+
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = 0, len = sets.length; j < len; j++) {
+        const candidateSet = sets[j].concat(arr[i]);
+        const candidateSum = utils.sum(candidateSet);
+
+        if (candidateSum <= max) {
+          sets.push(candidateSet);
+          sums.push(candidateSum);
+        }
+      }
+    }
+
+    return sums[utils.random(0, sums.length - 1)];
+  },
+};
+
+// Render the game
+ReactDOM.render(<StarMatch />, mountNode);
